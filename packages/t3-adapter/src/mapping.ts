@@ -1,4 +1,5 @@
 import type { MonitorThread, ThreadSignals, VcsContext } from "@codex-monitor/shared";
+import type { T3Project } from "./types";
 
 type RawT3Thread = {
   id?: unknown;
@@ -42,10 +43,34 @@ type RawT3Thread = {
     prState?: unknown;
   };
   branch?: unknown;
+  worktreePath?: unknown;
+  cwd?: unknown;
   updatedAt?: unknown;
 };
 
-export function mapT3Thread(clientId: string, raw: RawT3Thread): MonitorThread {
+type RawT3Project = {
+  id?: unknown;
+  projectId?: unknown;
+  title?: unknown;
+  name?: unknown;
+  workspaceRoot?: unknown;
+  rootPath?: unknown;
+  cwd?: unknown;
+};
+
+type RawVcsStatus = {
+  local?: {
+    refName?: unknown;
+  };
+  remote?: {
+    pr?: unknown;
+  } | null;
+  refName?: unknown;
+  branch?: unknown;
+  pr?: unknown;
+};
+
+export function mapT3Thread(clientId: string, raw: RawT3Thread, projectWorkspaceRoot?: string): MonitorThread {
   const id = asString(raw.id) ?? asString(raw.threadId);
   const projectId = asString(raw.projectId);
 
@@ -84,38 +109,80 @@ export function mapT3Thread(clientId: string, raw: RawT3Thread): MonitorThread {
         }
       : undefined,
     signals,
-    vcs: mapVcs(raw.vcs, raw),
+    vcs: mapVcs(raw.vcs, raw, projectWorkspaceRoot),
     updatedAt: asIsoDate(raw.updatedAt)
   };
 }
 
-export function mapT3Project(clientId: string, raw: { id?: unknown; projectId?: unknown; title?: unknown; name?: unknown }) {
+export function mapT3Project(clientId: string, raw: RawT3Project): T3Project {
   const id = asString(raw.id) ?? asString(raw.projectId);
   if (!id) {
     throw new Error("t3 project is missing id");
   }
 
-  return {
+  const workspaceRoot = asString(raw.workspaceRoot) ?? asString(raw.rootPath) ?? asString(raw.cwd);
+  const project: T3Project = {
     id,
     clientId,
     title: asString(raw.title) ?? asString(raw.name) ?? "Untitled project"
   };
+  if (workspaceRoot) {
+    project.workspaceRoot = workspaceRoot;
+  }
+  return project;
 }
 
-function mapVcs(raw: RawT3Thread["vcs"], thread: RawT3Thread): VcsContext | undefined {
-  if (!raw && !thread.branch) {
+export function mapT3VcsStatus(base: VcsContext | undefined, raw: RawVcsStatus): VcsContext | undefined {
+  const branch = asString(raw.local?.refName) ?? asString(raw.refName) ?? asString(raw.branch) ?? base?.branch;
+  const remote = raw.remote && typeof raw.remote === "object" ? raw.remote : undefined;
+  const rawPr = remote && "pr" in remote ? remote.pr : raw.pr;
+  const pr = rawPr && typeof rawPr === "object" ? (rawPr as Record<string, unknown>) : undefined;
+
+  if (pr) {
+    const prState = normalizePrState(pr.state);
+    return compactVcs({
+      ...base,
+      branch: branch ?? asString(pr.headRef) ?? asString(pr.headRefName) ?? base?.branch,
+      prNumber: asPositiveInteger(pr.number) ?? base?.prNumber,
+      prTitle: asString(pr.title) ?? base?.prTitle,
+      prUrl: asString(pr.url) ?? base?.prUrl,
+      prBaseRef: asString(pr.baseRef) ?? asString(pr.baseRefName) ?? base?.prBaseRef,
+      prHeadRef: asString(pr.headRef) ?? asString(pr.headRefName) ?? base?.prHeadRef,
+      prState: prState ?? base?.prState,
+      remoteStatus: prState === "draft" ? "open" : prState ?? base?.remoteStatus ?? "unknown"
+    });
+  }
+
+  if (remote && "pr" in remote && rawPr === null) {
+    return compactVcs({
+      cwd: base?.cwd,
+      branch,
+      remoteStatus: "no-pr"
+    });
+  }
+
+  return compactVcs({
+    ...base,
+    branch,
+    remoteStatus: base?.remoteStatus ?? (remote ? "unknown" : undefined)
+  });
+}
+
+function mapVcs(raw: RawT3Thread["vcs"], thread: RawT3Thread, projectWorkspaceRoot?: string): VcsContext | undefined {
+  const cwd = asString(thread.worktreePath) ?? asString(thread.cwd) ?? projectWorkspaceRoot;
+  if (!raw && !thread.branch && !cwd) {
     return undefined;
   }
 
-  const prNumber = typeof raw?.prNumber === "number" && Number.isInteger(raw.prNumber) && raw.prNumber > 0 ? raw.prNumber : undefined;
-  const prState = raw?.prState === "open" || raw?.prState === "closed" || raw?.prState === "merged" || raw?.prState === "draft" ? raw.prState : undefined;
+  const prNumber = asPositiveInteger(raw?.prNumber);
+  const prState = normalizePrState(raw?.prState);
   const branch = asString(raw?.branch) ?? asString(thread.branch);
 
-  if (!branch && !prNumber && !prState) {
+  if (!cwd && !branch && !prNumber && !prState) {
     return undefined;
   }
 
-  return { branch, prNumber, prState };
+  return compactVcs({ cwd, branch, prNumber, prState, remoteStatus: prState === "draft" ? "open" : prState });
 }
 
 function normalizeSessionStatus(value: unknown, activeTurnId?: unknown): "starting" | "running" | "idle" | "completed" | "error" | undefined {
@@ -229,6 +296,24 @@ function hasOpenUserInputActivity(value: unknown): boolean {
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function asPositiveInteger(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function normalizePrState(value: unknown): VcsContext["prState"] | undefined {
+  return value === "open" || value === "closed" || value === "merged" || value === "draft" ? value : undefined;
+}
+
+function compactVcs(input: VcsContext): VcsContext | undefined {
+  const output: VcsContext = {};
+  for (const [key, value] of Object.entries(input) as Array<[keyof VcsContext, VcsContext[keyof VcsContext]]>) {
+    if (value !== undefined && value !== "") {
+      Object.assign(output, { [key]: value });
+    }
+  }
+  return Object.keys(output).length ? output : undefined;
 }
 
 function asIsoDate(value: unknown): string | undefined {

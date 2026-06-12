@@ -41,4 +41,77 @@ describe("StatusRows", () => {
     expect(screen.queryByText("#")).toBeNull();
     expect(screen.queryByText("open")).toBeNull();
   });
+
+  it("renders branch and linked pull request state", () => {
+    render(
+      <StatusRows
+        groups={[
+          {
+            ...groups[0]!,
+            tiles: [
+              {
+                ...tile,
+                vcs: {
+                  branch: "feature/ci",
+                  prNumber: 42,
+                  prState: "open",
+                  prUrl: "https://github.com/acme/repo/pull/42"
+                }
+              }
+            ]
+          }
+        ]}
+      />
+    );
+
+    expect(screen.getByText("feature/ci")).toBeTruthy();
+    expect(screen.getByText("#42").closest("a")?.getAttribute("href")).toBe("https://github.com/acme/repo/pull/42");
+    expect(screen.getByText("open")).toBeTruthy();
+  });
+
+  it("renders confirmed branches without pull requests", () => {
+    render(
+      <StatusRows
+        groups={[
+          {
+            ...groups[0]!,
+            tiles: [
+              {
+                ...tile,
+                vcs: {
+                  branch: "feature/no-pr",
+                  remoteStatus: "no-pr"
+                }
+              }
+            ]
+          }
+        ]}
+      />
+    );
+
+    expect(screen.getByText("feature/no-pr")).toBeTruthy();
+    expect(screen.getByText("no PR")).toBeTruthy();
+  });
+
+  it("does not render empty vcs context", () => {
+    render(
+      <StatusRows
+        groups={[
+          {
+            ...groups[0]!,
+            tiles: [
+              {
+                ...tile,
+                vcs: {
+                  cwd: "/tmp/repo"
+                }
+              }
+            ]
+          }
+        ]}
+      />
+    );
+
+    expect(screen.queryByText("/tmp/repo")).toBeNull();
+  });
 });

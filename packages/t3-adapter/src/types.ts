@@ -15,7 +15,9 @@ export type T3Descriptor = {
   label: string;
 };
 
-export type T3Project = MonitorProject;
+export type T3Project = MonitorProject & {
+  workspaceRoot?: string;
+};
 export type T3Thread = MonitorThread;
 
 export type T3Snapshot = {
