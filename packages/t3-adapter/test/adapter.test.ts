@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractT3PairingToken, mapT3Thread, normalizeT3Endpoint } from "../src";
+import { extractT3PairingToken, mapT3Project, mapT3Thread, mapT3VcsStatus, normalizeT3Endpoint } from "../src";
 
 describe("t3 adapter helpers", () => {
   it("normalizes http endpoints and websocket rpc URLs", () => {
@@ -28,6 +28,84 @@ describe("t3 adapter helpers", () => {
     expect(thread.clientId).toBe("client-1");
     expect(thread.signals.hasPendingApprovals).toBe(true);
     expect(thread.vcs?.prNumber).toBe(42);
+  });
+
+  it("maps thread worktree paths into vcs cwd", () => {
+    const thread = mapT3Thread("client-1", {
+      id: "thread-1",
+      projectId: "project-1",
+      title: "Fix CI",
+      branch: "fix/ci",
+      worktreePath: "/tmp/repo-worktree"
+    });
+
+    expect(thread.vcs).toMatchObject({ cwd: "/tmp/repo-worktree", branch: "fix/ci" });
+  });
+
+  it("falls back to project workspace root for vcs cwd", () => {
+    const project = mapT3Project("client-1", {
+      id: "project-1",
+      title: "Repo",
+      workspaceRoot: "/tmp/repo"
+    });
+    const thread = mapT3Thread(
+      "client-1",
+      {
+        id: "thread-1",
+        projectId: "project-1",
+        title: "Fix CI"
+      },
+      project.workspaceRoot
+    );
+
+    expect(thread.vcs).toEqual({ cwd: "/tmp/repo" });
+  });
+
+  it("maps t3 vcs status pull request details into monitor vcs context", () => {
+    expect(
+      mapT3VcsStatus(
+        { cwd: "/tmp/repo", branch: "feature/ci" },
+        {
+          local: { refName: "feature/ci" },
+          remote: {
+            pr: {
+              number: 42,
+              title: "Fix CI",
+              url: "https://github.com/acme/repo/pull/42",
+              baseRef: "main",
+              headRef: "feature/ci",
+              state: "open"
+            }
+          }
+        }
+      )
+    ).toMatchObject({
+      cwd: "/tmp/repo",
+      branch: "feature/ci",
+      prNumber: 42,
+      prTitle: "Fix CI",
+      prUrl: "https://github.com/acme/repo/pull/42",
+      prBaseRef: "main",
+      prHeadRef: "feature/ci",
+      prState: "open",
+      remoteStatus: "open"
+    });
+  });
+
+  it("maps confirmed missing pull requests as no-pr", () => {
+    expect(
+      mapT3VcsStatus(
+        { cwd: "/tmp/repo", branch: "feature/no-pr", prNumber: 42, prState: "open" },
+        {
+          local: { refName: "feature/no-pr" },
+          remote: { pr: null }
+        }
+      )
+    ).toEqual({
+      cwd: "/tmp/repo",
+      branch: "feature/no-pr",
+      remoteStatus: "no-pr"
+    });
   });
 
   it("maps stock t3 orchestration latest turn and session fields", () => {

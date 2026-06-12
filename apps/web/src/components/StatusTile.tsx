@@ -1,7 +1,7 @@
 import type { MonitorTile } from "@codex-monitor/shared";
 import { statusLabels } from "@codex-monitor/shared";
-import { GitPullRequest } from "lucide-react";
 import { cn } from "../lib/cn";
+import { VcsBadge } from "./VcsBadge";
 
 const statusClasses: Record<MonitorTile["status"], string> = {
   waiting: "border-amber-300 bg-amber-300 text-zinc-950 shadow-[0_0_60px_rgba(252,211,77,0.28)]",
@@ -29,14 +29,7 @@ export function StatusTile({ tile }: { tile: MonitorTile }) {
           <span className="min-w-0 truncate">
             {tile.clientLabel} / {tile.projectTitle}
           </span>
-          {tile.vcs ? (
-            <span className="inline-flex max-w-full items-center gap-2 truncate rounded-md bg-black/15 px-2 py-1 normal-case">
-              <GitPullRequest className="size-4 shrink-0" aria-hidden="true" />
-              {tile.vcs.branch ? <span className="truncate">{tile.vcs.branch}</span> : null}
-              {tile.vcs.prNumber ? <span>#{tile.vcs.prNumber}</span> : null}
-              {tile.vcs.prState ? <span>{tile.vcs.prState}</span> : null}
-            </span>
-          ) : null}
+          <VcsBadge vcs={tile.vcs} />
         </div>
       </div>
     </article>

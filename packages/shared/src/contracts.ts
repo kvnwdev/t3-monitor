@@ -7,9 +7,15 @@ export const clientConnectionStatusSchema = z.enum(["connected", "offline", "con
 export type ClientConnectionStatus = z.infer<typeof clientConnectionStatusSchema>;
 
 export const vcsContextSchema = z.object({
+  cwd: z.string().optional(),
   branch: z.string().optional(),
   prNumber: z.number().int().positive().optional(),
-  prState: z.enum(["open", "closed", "merged", "draft"]).optional()
+  prState: z.enum(["open", "closed", "merged", "draft"]).optional(),
+  prTitle: z.string().optional(),
+  prUrl: z.string().optional(),
+  prBaseRef: z.string().optional(),
+  prHeadRef: z.string().optional(),
+  remoteStatus: z.enum(["unknown", "no-pr", "open", "closed", "merged"]).optional()
 });
 export type VcsContext = z.infer<typeof vcsContextSchema>;
 
