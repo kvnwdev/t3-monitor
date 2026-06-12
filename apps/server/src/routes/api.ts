@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Hono } from "hono";
-import { displayPreferencesSchema, monitorProjectSchema } from "@codex-monitor/shared";
+import { displayPreferencesSchema, monitorProjectSchema, setupSnapshotSchema, type MonitorProject, type SetupClientProject } from "@codex-monitor/shared";
 import type { T3Adapter } from "@codex-monitor/t3-adapter";
 import type { RuntimeConfig } from "../runtime-config";
 import { MonitorStore, toMonitorClient } from "../store";
@@ -57,6 +57,29 @@ export function createApiRoutes(deps: {
     return c.json({ clients });
   });
 
+  api.get("/setup", async (c) => {
+    const snapshot = deps.hub.snapshot();
+    const liveClientsById = new Map(snapshot.clients.map((client) => [client.id, client]));
+    const storedClients = deps.store.listClients();
+    const clients = storedClients.map((client) => liveClientsById.get(client.id) ?? toMonitorClient(client));
+    const watchedProjects = deps.store.listWatchedProjects();
+    const discoveredResults = await Promise.allSettled(clients.map((client) => deps.t3Manager.listProjects(client.id)));
+    const discoveredProjects = mergeDiscoveredProjects(
+      discoveredResults.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
+      watchedProjects
+    );
+
+    return c.json(
+      setupSnapshotSchema.parse({
+        config: deps.config.status,
+        clients,
+        watchedProjects,
+        discoveredProjects,
+        preferences: deps.store.getPreferences()
+      })
+    );
+  });
+
   api.post("/clients", async (c) => {
     const input = createClientSchema.parse(await c.req.json());
     const endpoint = deps.adapter.normalizeEndpoint(input.endpoint).baseUrl;
@@ -110,7 +133,8 @@ export function createApiRoutes(deps: {
       deps.store.updateClient(client.id, { label: result.clientLabel });
     }
     await deps.t3Manager.reconnectClient(client.id);
-    return c.json({ paired: true, client: toMonitorClient(deps.store.getClient(client.id) ?? client) });
+    const liveClient = deps.hub.snapshot().clients.find((candidate) => candidate.id === client.id);
+    return c.json({ paired: true, client: liveClient ?? toMonitorClient(deps.store.getClient(client.id) ?? client) });
   });
 
   api.delete("/clients/:id", async (c) => {
@@ -140,7 +164,9 @@ export function createApiRoutes(deps: {
       projects: input.watches,
       threads: []
     });
-    await deps.t3Manager.reconnectAll();
+    void deps.t3Manager.reconnectAll().catch((error) => {
+      console.error("Failed to reconnect t3 clients after watch update", error);
+    });
     return c.json({ watches: input.watches });
   });
 
@@ -155,4 +181,35 @@ export function createApiRoutes(deps: {
   });
 
   return api;
+}
+
+function mergeDiscoveredProjects(discoveredProjects: MonitorProject[], watchedProjects: MonitorProject[]): SetupClientProject[] {
+  const watchedByKey = new Map(watchedProjects.map((project) => [projectKey(project), project]));
+  const projectsByKey = new Map<string, SetupClientProject>();
+
+  for (const project of discoveredProjects) {
+    const watchedProject = watchedByKey.get(projectKey(project));
+    projectsByKey.set(projectKey(project), {
+      ...project,
+      groupTitle: watchedProject?.groupTitle ?? project.groupTitle,
+      source: "discovered"
+    });
+  }
+
+  for (const project of watchedProjects) {
+    const key = projectKey(project);
+    if (!projectsByKey.has(key)) {
+      projectsByKey.set(key, { ...project, source: "watched" });
+    }
+  }
+
+  return [...projectsByKey.values()].sort(compareSetupProjects);
+}
+
+function compareSetupProjects(left: SetupClientProject, right: SetupClientProject): number {
+  return left.clientId.localeCompare(right.clientId) || left.title.localeCompare(right.title);
+}
+
+function projectKey(project: Pick<MonitorProject, "clientId" | "id">): string {
+  return `${project.clientId}:${project.id}`;
 }

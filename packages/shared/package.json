@@ -14,7 +14,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "test": "cd ../.. && vitest run packages/shared/test/config.test.ts packages/shared/test/reducer.test.ts packages/shared/test/status.test.ts"
+    "test": "cd ../.. && vitest run packages/shared/test/config.test.ts packages/shared/test/contracts.test.ts packages/shared/test/reducer.test.ts packages/shared/test/status.test.ts"
   },
   "dependencies": {
     "zod": "4.4.3"
