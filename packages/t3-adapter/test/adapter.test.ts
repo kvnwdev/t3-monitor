@@ -71,6 +71,53 @@ describe("t3 adapter helpers", () => {
     expect(thread.latestTurn?.state).toBe("running");
   });
 
+  it("maps t3 pending user input counts into waiting signals", () => {
+    const thread = mapT3Thread("client-1", {
+      id: "thread-1",
+      projectId: "project-1",
+      title: "Awaiting input",
+      pendingUserInputCount: 1
+    });
+
+    expect(thread.signals.hasPendingUserInput).toBe(true);
+  });
+
+  it("derives pending user input from unresolved full-snapshot activities", () => {
+    const thread = mapT3Thread("client-1", {
+      id: "thread-1",
+      projectId: "project-1",
+      title: "Awaiting input",
+      activities: [
+        {
+          kind: "user-input.requested",
+          payload: { requestId: "input-1" }
+        }
+      ]
+    });
+
+    expect(thread.signals.hasPendingUserInput).toBe(true);
+  });
+
+  it("clears pending user input when full-snapshot activities are resolved", () => {
+    const thread = mapT3Thread("client-1", {
+      id: "thread-1",
+      projectId: "project-1",
+      title: "Input resolved",
+      activities: [
+        {
+          kind: "user-input.requested",
+          payload: { requestId: "input-1" }
+        },
+        {
+          kind: "user-input.resolved",
+          payload: { requestId: "input-1" }
+        }
+      ]
+    });
+
+    expect(thread.signals.hasPendingUserInput).toBe(false);
+  });
+
   it("hides deleted t3 threads like archived threads", () => {
     const thread = mapT3Thread("client-1", {
       id: "thread-1",

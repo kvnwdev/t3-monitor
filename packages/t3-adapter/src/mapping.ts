@@ -27,12 +27,15 @@ type RawT3Thread = {
   };
   pendingApprovals?: unknown;
   pendingUserInput?: unknown;
+  pendingApprovalCount?: unknown;
+  pendingUserInputCount?: unknown;
   hasPendingApprovals?: unknown;
   hasPendingUserInput?: unknown;
   hasActionableProposedPlan?: unknown;
   proposedPlan?: {
     actionable?: unknown;
   };
+  activities?: unknown;
   vcs?: {
     branch?: unknown;
     prNumber?: unknown;
@@ -51,9 +54,9 @@ export function mapT3Thread(clientId: string, raw: RawT3Thread): MonitorThread {
   }
 
   const signals: ThreadSignals = {
-    hasPendingApprovals: Boolean(raw.pendingApprovals ?? raw.hasPendingApprovals),
-    hasPendingUserInput: Boolean(raw.pendingUserInput ?? raw.hasPendingUserInput),
-    hasActionableProposedPlan: Boolean(raw.proposedPlan?.actionable ?? raw.hasActionableProposedPlan)
+    hasPendingApprovals: signal(raw.pendingApprovals, raw.hasPendingApprovals, raw.pendingApprovalCount),
+    hasPendingUserInput: signal(raw.pendingUserInput, raw.hasPendingUserInput, raw.pendingUserInputCount) || hasOpenUserInputActivity(raw.activities),
+    hasActionableProposedPlan: signal(raw.proposedPlan?.actionable, raw.hasActionableProposedPlan)
   };
 
   return {
@@ -142,6 +145,86 @@ function normalizeTurnState(value: unknown): "queued" | "running" | "completed" 
     return "completed";
   }
   return "queued";
+}
+
+function signal(...values: unknown[]): boolean {
+  for (const value of values) {
+    if (typeof value === "boolean") {
+      if (value) {
+        return true;
+      }
+      continue;
+    }
+    if (typeof value === "number") {
+      if (value > 0) {
+        return true;
+      }
+      continue;
+    }
+    if (Array.isArray(value)) {
+      if (value.length > 0) {
+        return true;
+      }
+      continue;
+    }
+    if (typeof value === "string") {
+      if (value.trim()) {
+        return true;
+      }
+      continue;
+    }
+    if (value && typeof value === "object") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasOpenUserInputActivity(value: unknown): boolean {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+
+  const openRequestIds = new Set<string>();
+  let hasUnidentifiedOpenRequest = false;
+
+  for (const activity of value) {
+    if (!activity || typeof activity !== "object") {
+      continue;
+    }
+    const record = activity as { kind?: unknown; type?: unknown; requestId?: unknown; payload?: { requestId?: unknown; detail?: unknown }; detail?: unknown };
+    const kind = asString(record.kind) ?? asString(record.type);
+    const requestId = asString(record.requestId) ?? asString(record.payload?.requestId);
+
+    if (kind === "user-input.requested") {
+      if (requestId) {
+        openRequestIds.add(requestId);
+      } else {
+        hasUnidentifiedOpenRequest = true;
+      }
+    }
+
+    if (kind === "user-input.resolved" && requestId) {
+      openRequestIds.delete(requestId);
+    }
+
+    if (kind === "provider.user-input.respond.failed") {
+      const detail = (asString(record.detail) ?? asString(record.payload?.detail) ?? "").toLowerCase();
+      if (detail.includes("stale pending user-input request") || detail.includes("unknown pending user-input request")) {
+        if (requestId) {
+          openRequestIds.delete(requestId);
+        }
+        continue;
+      }
+      if (requestId) {
+        openRequestIds.add(requestId);
+      } else {
+        hasUnidentifiedOpenRequest = true;
+      }
+    }
+  }
+
+  return hasUnidentifiedOpenRequest || openRequestIds.size > 0;
 }
 
 function asString(value: unknown): string | undefined {
