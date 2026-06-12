@@ -1,0 +1,35 @@
+{
+  "name": "@codex-monitor/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "vite build",
+    "check": "pnpm --filter @codex-monitor/shared build && pnpm --filter @codex-monitor/t3-adapter build && tsc -p tsconfig.json --noEmit",
+    "test": "cd ../.. && vitest run apps/server/test/api.test.ts apps/server/test/security.test.ts"
+  },
+  "dependencies": {
+    "@auth/core": "0.41.2",
+    "@auth/drizzle-adapter": "1.11.2",
+    "@codex-monitor/shared": "workspace:*",
+    "@codex-monitor/t3-adapter": "workspace:*",
+    "@hono/auth-js": "1.1.1",
+    "@hono/node-server": "2.0.4",
+    "better-sqlite3": "12.10.0",
+    "dotenv": "17.2.3",
+    "drizzle-orm": "0.45.2",
+    "hono": "4.12.25",
+    "ws": "8.21.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "7.6.13",
+    "@types/ws": "8.18.1",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vite": "8.0.16",
+    "vitest": "4.1.8"
+  }
+}
