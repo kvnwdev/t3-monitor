@@ -1,4 +1,22 @@
-import { configStatusSchema, displayPreferencesSchema, type ConfigStatus, type DisplayPreferences, type MonitorClient, type MonitorProject, type UserSession } from "@codex-monitor/shared";
+import {
+  configStatusSchema,
+  displayPreferencesSchema,
+  setupSnapshotSchema,
+  type ConfigStatus,
+  type DisplayPreferences,
+  type MonitorClient,
+  type MonitorProject,
+  type SetupSnapshot,
+  type UserSession
+} from "@codex-monitor/shared";
+
+export async function getSetupSnapshot(): Promise<SetupSnapshot> {
+  const response = await fetch("/api/setup", { credentials: "include" });
+  if (!response.ok) {
+    throw new Error(await responseErrorMessage(response, "Failed to load setup"));
+  }
+  return setupSnapshotSchema.parse(await response.json());
+}
 
 export async function getConfigStatus(): Promise<ConfigStatus> {
   const response = await fetch("/api/config/status", { credentials: "include" });
@@ -49,7 +67,7 @@ export async function deleteClient(clientId: string): Promise<void> {
   }
 }
 
-export async function pairClient(clientId: string, pairingCode: string): Promise<void> {
+export async function pairClient(clientId: string, pairingCode: string): Promise<MonitorClient | undefined> {
   const response = await fetch(`/api/clients/${clientId}/pair`, {
     method: "POST",
     credentials: "include",
@@ -59,6 +77,8 @@ export async function pairClient(clientId: string, pairingCode: string): Promise
   if (!response.ok) {
     throw new Error(await responseErrorMessage(response, "Failed to pair client"));
   }
+  const payload = (await response.json()) as { client?: MonitorClient };
+  return payload.client;
 }
 
 export async function listProjects(clientId: string): Promise<MonitorProject[]> {
@@ -79,7 +99,7 @@ export async function listWatches(): Promise<MonitorProject[]> {
   return payload.watches;
 }
 
-export async function replaceWatches(watches: MonitorProject[]): Promise<void> {
+export async function replaceWatches(watches: MonitorProject[]): Promise<MonitorProject[]> {
   const response = await fetch("/api/watches", {
     method: "PUT",
     credentials: "include",
@@ -89,6 +109,8 @@ export async function replaceWatches(watches: MonitorProject[]): Promise<void> {
   if (!response.ok) {
     throw new Error(await responseErrorMessage(response, "Failed to save watched projects"));
   }
+  const payload = (await response.json()) as { watches: MonitorProject[] };
+  return payload.watches;
 }
 
 export async function getPreferences(): Promise<DisplayPreferences> {

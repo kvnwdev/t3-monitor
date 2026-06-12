@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc -p tsconfig.json && vite build",
     "check": "pnpm --filter @codex-monitor/shared build && tsc -p tsconfig.json --noEmit",
-    "test": "cd ../.. && vitest run apps/web/src/components/StatusRows.test.tsx"
+    "test": "cd ../.. && vitest run apps/web/src/**/*.test.tsx"
   },
   "dependencies": {
     "@codex-monitor/shared": "workspace:*",
@@ -17,6 +17,7 @@
     "lucide-react": "1.17.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
+    "swr": "^2.4.1",
     "tailwind-merge": "3.6.0",
     "tailwindcss": "4.3.0"
   },

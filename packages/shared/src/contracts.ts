@@ -37,6 +37,11 @@ export const monitorProjectSchema = z.object({
 });
 export type MonitorProject = z.infer<typeof monitorProjectSchema>;
 
+export const setupClientProjectSchema = monitorProjectSchema.extend({
+  source: z.enum(["discovered", "watched"]).optional()
+});
+export type SetupClientProject = z.infer<typeof setupClientProjectSchema>;
+
 export const latestTurnSchema = z.object({
   id: z.string(),
   state: z.enum(["queued", "running", "completed", "error"]),
@@ -130,6 +135,15 @@ export const configStatusSchema = z.object({
   })
 });
 export type ConfigStatus = z.infer<typeof configStatusSchema>;
+
+export const setupSnapshotSchema = z.object({
+  config: configStatusSchema,
+  clients: z.array(monitorClientSchema),
+  watchedProjects: z.array(monitorProjectSchema),
+  discoveredProjects: z.array(setupClientProjectSchema),
+  preferences: displayPreferencesSchema
+});
+export type SetupSnapshot = z.infer<typeof setupSnapshotSchema>;
 
 export const userSessionSchema = z.object({
   authenticated: z.boolean(),
